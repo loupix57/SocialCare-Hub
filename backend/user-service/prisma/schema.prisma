@@ -1,0 +1,583 @@
+/**
+ * SCHÉMA PRISMA - SOCIALCARE HUB
+ * ===============================
+ * 
+ * Ce fichier définit la structure de la base de données pour SocialCare Hub.
+ * Il utilise Prisma ORM pour gérer les relations entre les entités
+ * et assurer la cohérence des données.
+ * 
+ * ARCHITECTURE DE LA BASE DE DONNÉES :
+ * - PostgreSQL comme SGBD principal
+ * - Relations complexes entre organisations, utilisateurs, clients
+ * - Support des types JSON pour les données flexibles
+ * - Indexation optimisée pour les performances
+ * - Conformité RGPD avec audit trails
+ * 
+ * ENTITÉS PRINCIPALES :
+ * - Organization : Structure organisationnelle
+ * - User : Utilisateurs du système
+ * - Client : Bénéficiaires des services sociaux
+ * - Plan : Plans d'intervention et d'accompagnement
+ * - Evaluation : Évaluations et diagnostics
+ * - Resource : Ressources disponibles (logement, soins, etc.)
+ * - Message : Communication interne
+ */
+
+// Configuration du générateur Prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Configuration de la source de données
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ========================================
+// MODÈLE ORGANISATION
+// ========================================
+
+/**
+ * Modèle Organization
+ * 
+ * Représente une organisation (association, service public, etc.)
+ * qui utilise la plateforme SocialCare Hub.
+ * 
+ * UTILITÉ :
+ * - Isolation des données par organisation
+ * - Gestion multi-tenant
+ * - Configuration spécifique par organisation
+ * - Reporting et analytics par organisation
+ * 
+ * RELATIONS :
+ * - Une organisation a plusieurs utilisateurs
+ * - Une organisation a plusieurs clients
+ * - Une organisation a plusieurs ressources
+ * - Une organisation a plusieurs plans
+ */
+model Organization {
+  id          String   @id @default(uuid())  // Identifiant unique
+  name        String                         // Nom de l'organisation
+  type        String                         // Type : "government", "ngo", "private", "healthcare"
+  address     String?                        // Adresse physique
+  city        String?                        // Ville
+  postalCode  String?                        // Code postal
+  country     String                         // Pays
+  phone       String?                        // Téléphone
+  email       String?                        // Email de contact
+  website     String?                        // Site web
+  taxNumber   String?                        // Numéro de TVA/SIRET
+  license     String?                        // Numéro de licence/autorisation
+  isActive    Boolean  @default(true)        // Statut actif/inactif
+  createdAt   DateTime @default(now())       // Date de création
+  updatedAt   DateTime @updatedAt            // Date de modification
+
+  // Relations avec les autres entités
+  users       User[]                         // Utilisateurs de l'organisation
+  clients     Client[]                       // Clients de l'organisation
+  resources   Resource[]                     // Ressources de l'organisation
+  plans       Plan[]                         // Plans de l'organisation
+
+  @@map("organizations")                    // Nom de la table en base
+}
+
+// ========================================
+// MODÈLE UTILISATEUR
+// ========================================
+
+/**
+ * Modèle User
+ * 
+ * Représente un utilisateur de la plateforme (travailleur social,
+ * administrateur, etc.) avec ses informations et permissions.
+ * 
+ * UTILITÉ :
+ * - Authentification et autorisation
+ * - Gestion des rôles et permissions
+ * - Suivi des activités utilisateur
+ * - Communication interne
+ * 
+ * SÉCURITÉ :
+ * - Mots de passe hachés avec bcrypt
+ * - Tokens de réinitialisation temporaires
+ * - Vérification d'email
+ * - Audit des connexions
+ */
+model User {
+  id             String   @id @default(uuid())  // Identifiant unique
+  email          String   @unique               // Email (unique)
+  password       String                         // Mot de passe haché
+  firstName      String                         // Prénom
+  lastName       String                         // Nom
+  phone          String?                        // Téléphone
+  avatar         String?                        // URL de l'avatar
+  role           UserRole @default(ASSISTANT)   // Rôle dans l'application
+  status         UserStatus @default(ACTIVE)    // Statut du compte
+  isEmailVerified Boolean @default(false)      // Email vérifié
+  lastLoginAt    DateTime?                      // Dernière connexion
+  passwordResetToken String?                    // Token de réinitialisation
+  passwordResetExpires DateTime?                // Expiration du token
+  emailVerificationToken String?                // Token de vérification email
+  emailVerificationExpires DateTime?           // Expiration du token
+  createdAt      DateTime @default(now())       // Date de création
+  updatedAt      DateTime @updatedAt            // Date de modification
+
+  // Relations avec l'organisation
+  organizationId String                         // ID de l'organisation
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  // Relations avec les clients
+  assignedClients Client[] @relation("UserAssignedClients")    // Clients assignés
+  createdClients  Client[] @relation("UserCreatedClients")     // Clients créés
+  
+  // Relations avec les plans
+  createdPlans   Plan[] @relation("UserCreatedPlans")          // Plans créés
+  assignedPlans  Plan[] @relation("UserAssignedPlans")         // Plans assignés
+  
+  // Relations avec les évaluations
+  evaluations    Evaluation[]                                   // Évaluations réalisées
+  
+  // Relations avec les communications
+  sentMessages   Message[] @relation("UserSentMessages")       // Messages envoyés
+  receivedMessages Message[] @relation("UserReceivedMessages")  // Messages reçus
+
+  @@map("users")
+}
+
+// ========================================
+// MODÈLE CLIENT
+// ========================================
+
+/**
+ * Modèle Client
+ * 
+ * Représente un bénéficiaire des services sociaux (personne en difficulté,
+ * famille, etc.) avec toutes ses informations et son historique.
+ * 
+ * UTILITÉ :
+ * - Gestion des dossiers clients
+ * - Suivi des interventions
+ * - Historique complet
+ * - Évaluation des besoins
+ * 
+ * CONFIDENTIALITÉ :
+ * - Données sensibles chiffrées
+ * - Accès contrôlé par rôles
+ * - Audit des accès
+ * - Conformité RGPD
+ */
+model Client {
+  id              String   @id @default(uuid())  // Identifiant unique
+  fileNumber      String   @unique               // Numéro de dossier (unique)
+  firstName       String                         // Prénom
+  lastName        String                         // Nom
+  dateOfBirth     DateTime?                      // Date de naissance
+  gender          Gender?                        // Genre
+  address         String?                        // Adresse
+  city            String?                        // Ville
+  postalCode      String?                        // Code postal
+  country         String                         // Pays
+  phone           String?                        // Téléphone
+  email           String?                        // Email
+  emergencyContact String?                       // Contact d'urgence
+  emergencyPhone  String?                        // Téléphone d'urgence
+  notes           String?                        // Notes confidentielles
+  status          ClientStatus @default(ACTIVE)  // Statut du dossier
+  riskLevel       RiskLevel @default(LOW)        // Niveau de risque
+  createdAt       DateTime @default(now())       // Date de création
+  updatedAt       DateTime @updatedAt            // Date de modification
+
+  // Relations avec l'organisation
+  organizationId  String                         // ID de l'organisation
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  // Relations avec les utilisateurs
+  assignedToId    String?                        // ID de l'utilisateur assigné
+  assignedTo      User? @relation("UserAssignedClients", fields: [assignedToId], references: [id])
+  
+  createdById     String                         // ID de l'utilisateur créateur
+  createdBy       User @relation("UserCreatedClients", fields: [createdById], references: [id])
+  
+  // Relations avec les plans et évaluations
+  plans           Plan[]                         // Plans d'intervention
+  evaluations     Evaluation[]                   // Évaluations réalisées
+  
+  // Relations avec les ressources
+  resources       ClientResource[]               // Ressources attribuées
+
+  @@map("clients")
+}
+
+// ========================================
+// MODÈLE PLAN D'INTERVENTION
+// ========================================
+
+/**
+ * Modèle Plan
+ * 
+ * Représente un plan d'intervention ou d'accompagnement
+ * pour un client, avec ses objectifs et son suivi.
+ * 
+ * UTILITÉ :
+ * - Planification des interventions
+ * - Suivi des objectifs
+ * - Évaluation des progrès
+ * - Coordination des services
+ * 
+ * WORKFLOW :
+ * - DRAFT : Plan en cours d'élaboration
+ * - ACTIVE : Plan en cours d'exécution
+ * - COMPLETED : Plan terminé
+ * - CANCELLED : Plan annulé
+ * - ON_HOLD : Plan en pause
+ */
+model Plan {
+  id              String   @id @default(uuid())  // Identifiant unique
+  title           String                         // Titre du plan
+  description     String?                        // Description détaillée
+  objectives      String[]                       // Objectifs à atteindre
+  startDate       DateTime                       // Date de début
+  endDate         DateTime?                      // Date de fin prévue
+  status          PlanStatus @default(DRAFT)     // Statut du plan
+  priority        Priority @default(MEDIUM)      // Priorité
+  budget          Decimal?                       // Budget alloué
+  notes           String?                        // Notes internes
+  createdAt       DateTime @default(now())       // Date de création
+  updatedAt       DateTime @updatedAt            // Date de modification
+
+  // Relations avec l'organisation et le client
+  organizationId  String                         // ID de l'organisation
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  clientId        String                         // ID du client
+  client          Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  
+  // Relations avec les utilisateurs
+  createdById     String                         // ID de l'utilisateur créateur
+  createdBy       User @relation("UserCreatedPlans", fields: [createdById], references: [id])
+  
+  assignedToId    String?                        // ID de l'utilisateur assigné
+  assignedTo      User? @relation("UserAssignedPlans", fields: [assignedToId], references: [id])
+
+  @@map("plans")
+}
+
+// ========================================
+// MODÈLE ÉVALUATION
+// ========================================
+
+/**
+ * Modèle Evaluation
+ * 
+ * Représente une évaluation ou un diagnostic réalisé
+ * sur un client pour déterminer ses besoins.
+ * 
+ * UTILITÉ :
+ * - Diagnostic des besoins
+ * - Évaluation des risques
+ * - Suivi des progrès
+ * - Décision d'orientation
+ * 
+ * TYPES D'ÉVALUATION :
+ * - INITIAL : Première évaluation
+ * - FOLLOW_UP : Suivi
+ * - FINAL : Évaluation finale
+ * - RISK_ASSESSMENT : Évaluation des risques
+ * - NEEDS_ASSESSMENT : Évaluation des besoins
+ * - PROGRESS_EVALUATION : Évaluation des progrès
+ */
+model Evaluation {
+  id              String   @id @default(uuid())  // Identifiant unique
+  type            EvaluationType                 // Type d'évaluation
+  title           String                         // Titre de l'évaluation
+  description     String?                        // Description
+  score           Int?                           // Score obtenu
+  maxScore        Int?                           // Score maximum possible
+  results         Json?                          // Résultats détaillés (JSON)
+  notes           String?                        // Notes de l'évaluateur
+  evaluationDate  DateTime                       // Date de l'évaluation
+  nextEvaluationDate DateTime?                   // Date de la prochaine évaluation
+  createdAt       DateTime @default(now())       // Date de création
+  updatedAt       DateTime @updatedAt            // Date de modification
+
+  // Relations avec l'organisation, le client et l'évaluateur
+  organizationId  String                         // ID de l'organisation
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  clientId        String                         // ID du client
+  client          Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  
+  evaluatorId     String                         // ID de l'évaluateur
+  evaluator       User @relation(fields: [evaluatorId], references: [id])
+
+  @@map("evaluations")
+}
+
+// ========================================
+// MODÈLE RESSOURCE
+// ========================================
+
+/**
+ * Modèle Resource
+ * 
+ * Représente une ressource disponible (logement, soins,
+ * formation, etc.) qui peut être attribuée aux clients.
+ * 
+ * UTILITÉ :
+ * - Inventaire des ressources
+ * - Attribution aux clients
+ * - Gestion des disponibilités
+ * - Optimisation des allocations
+ * 
+ * TYPES DE RESSOURCES :
+ * - HOUSING : Logement
+ * - FOOD : Alimentation
+ * - TRANSPORT : Transport
+ * - HEALTHCARE : Soins de santé
+ * - EDUCATION : Formation/éducation
+ * - EMPLOYMENT : Emploi
+ * - LEGAL : Aide juridique
+ * - FINANCIAL : Aide financière
+ * - COUNSELING : Accompagnement
+ * - OTHER : Autre
+ */
+model Resource {
+  id              String   @id @default(uuid())  // Identifiant unique
+  name            String                         // Nom de la ressource
+  type            ResourceType                   // Type de ressource
+  description     String?                        // Description
+  capacity        Int?                           // Capacité (nombre de places)
+  available       Boolean @default(true)         // Disponibilité
+  cost            Decimal?                       // Coût
+  location        String?                        // Localisation
+  contactInfo     String?                        // Informations de contact
+  notes           String?                        // Notes internes
+  createdAt       DateTime @default(now())       // Date de création
+  updatedAt       DateTime @updatedAt            // Date de modification
+
+  // Relations avec l'organisation
+  organizationId  String                         // ID de l'organisation
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  // Relations avec les clients
+  clientResources ClientResource[]               // Attributions aux clients
+
+  @@map("resources")
+}
+
+// ========================================
+// MODÈLE DE LIAISON CLIENT-RESSOURCE
+// ========================================
+
+/**
+ * Modèle ClientResource
+ * 
+ * Table de liaison entre clients et ressources.
+ * Permet de suivre les attributions de ressources
+ * aux clients avec leur statut et historique.
+ * 
+ * UTILITÉ :
+ * - Suivi des attributions
+ * - Historique des allocations
+ * - Gestion des statuts
+ * - Reporting des utilisations
+ */
+model ClientResource {
+  id              String   @id @default(uuid())  // Identifiant unique
+  startDate       DateTime                       // Date de début d'attribution
+  endDate         DateTime?                      // Date de fin d'attribution
+  status          ResourceStatus @default(ACTIVE) // Statut de l'attribution
+  notes           String?                        // Notes sur l'attribution
+  createdAt       DateTime @default(now())       // Date de création
+  updatedAt       DateTime @updatedAt            // Date de modification
+
+  // Relations avec client et ressource
+  clientId        String                         // ID du client
+  client          Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  
+  resourceId      String                         // ID de la ressource
+  resource        Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, resourceId])              // Un client ne peut avoir qu'une attribution par ressource
+  @@map("client_resources")
+}
+
+// ========================================
+// MODÈLE MESSAGE
+// ========================================
+
+/**
+ * Modèle Message
+ * 
+ * Représente un message interne entre utilisateurs
+ * ou une notification système.
+ * 
+ * UTILITÉ :
+ * - Communication interne
+ * - Notifications système
+ * - Alertes importantes
+ * - Historique des échanges
+ * 
+ * TYPES DE MESSAGES :
+ * - INTERNAL : Message interne
+ * - EXTERNAL : Message externe
+ * - NOTIFICATION : Notification système
+ * - ALERT : Alerte importante
+ */
+model Message {
+  id              String   @id @default(uuid())  // Identifiant unique
+  subject         String?                        // Sujet du message
+  content         String                         // Contenu du message
+  type            MessageType @default(INTERNAL) // Type de message
+  priority        Priority @default(MEDIUM)      // Priorité
+  isRead          Boolean @default(false)        // Message lu
+  isArchived      Boolean @default(false)        // Message archivé
+  createdAt       DateTime @default(now())       // Date de création
+  updatedAt       DateTime @updatedAt            // Date de modification
+
+  // Relations avec les utilisateurs
+  senderId        String                         // ID de l'expéditeur
+  sender          User @relation("UserSentMessages", fields: [senderId], references: [id])
+  
+  recipientId     String                         // ID du destinataire
+  recipient       User @relation("UserReceivedMessages", fields: [recipientId], references: [id])
+
+  @@map("messages")
+}
+
+// ========================================
+// ÉNUMÉRATIONS
+// ========================================
+
+/**
+ * Rôles utilisateur dans l'application
+ * Définit les niveaux d'accès et permissions
+ */
+enum UserRole {
+  ADMIN        // Accès complet à toutes les fonctionnalités
+  MANAGER      // Gestion d'équipe et rapports
+  ASSISTANT    // Accès limité aux dossiers assignés
+  COORDINATOR  // Coordination des services
+  SPECIALIST   // Expert dans un domaine spécifique
+  VOLUNTEER    // Accès très limité
+}
+
+/**
+ * Statuts des comptes utilisateur
+ * Contrôle l'accès à l'application
+ */
+enum UserStatus {
+  ACTIVE       // Compte actif
+  INACTIVE     // Compte inactif
+  SUSPENDED    // Compte suspendu
+  PENDING      // Compte en attente de validation
+}
+
+/**
+ * Genres pour les clients
+ * Permet la catégorisation démographique
+ */
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  PREFER_NOT_TO_SAY
+}
+
+/**
+ * Statuts des dossiers clients
+ * Suit le cycle de vie du dossier
+ */
+enum ClientStatus {
+  ACTIVE       // Dossier actif
+  INACTIVE     // Dossier inactif
+  ARCHIVED     // Dossier archivé
+  TRANSFERRED  // Dossier transféré
+}
+
+/**
+ * Niveaux de risque pour les clients
+ * Aide à prioriser les interventions
+ */
+enum RiskLevel {
+  LOW          // Risque faible
+  MEDIUM       // Risque moyen
+  HIGH         // Risque élevé
+  CRITICAL     // Risque critique
+}
+
+/**
+ * Statuts des plans d'intervention
+ * Suit l'avancement du plan
+ */
+enum PlanStatus {
+  DRAFT        // Plan en cours d'élaboration
+  ACTIVE       // Plan en cours d'exécution
+  COMPLETED    // Plan terminé
+  CANCELLED    // Plan annulé
+  ON_HOLD      // Plan en pause
+}
+
+/**
+ * Priorités pour les plans et messages
+ * Aide à l'organisation du travail
+ */
+enum Priority {
+  LOW          // Priorité faible
+  MEDIUM       // Priorité moyenne
+  HIGH         // Priorité élevée
+  URGENT       // Priorité urgente
+}
+
+/**
+ * Types d'évaluation
+ * Définit le contexte de l'évaluation
+ */
+enum EvaluationType {
+  INITIAL              // Première évaluation
+  FOLLOW_UP            // Suivi
+  FINAL                // Évaluation finale
+  RISK_ASSESSMENT      // Évaluation des risques
+  NEEDS_ASSESSMENT     // Évaluation des besoins
+  PROGRESS_EVALUATION  // Évaluation des progrès
+}
+
+/**
+ * Types de ressources disponibles
+ * Catégorise les ressources par domaine
+ */
+enum ResourceType {
+  HOUSING      // Logement
+  FOOD         // Alimentation
+  TRANSPORT    // Transport
+  HEALTHCARE   // Soins de santé
+  EDUCATION    // Formation/éducation
+  EMPLOYMENT   // Emploi
+  LEGAL        // Aide juridique
+  FINANCIAL    // Aide financière
+  COUNSELING   // Accompagnement
+  OTHER        // Autre
+}
+
+/**
+ * Statuts des attributions de ressources
+ * Suit l'utilisation des ressources
+ */
+enum ResourceStatus {
+  ACTIVE       // Attribution active
+  INACTIVE     // Attribution inactive
+  COMPLETED    // Attribution terminée
+  CANCELLED    // Attribution annulée
+}
+
+/**
+ * Types de messages
+ * Définit la nature de la communication
+ */
+enum MessageType {
+  INTERNAL     // Message interne
+  EXTERNAL     // Message externe
+  NOTIFICATION // Notification système
+  ALERT        // Alerte importante
+} 

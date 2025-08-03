@@ -1,0 +1,325 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Calendrier principal
+model Calendar {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  name        String
+  description String?
+  color       String   @default("#3788d8")
+  isDefault   Boolean  @default(false)
+  isPublic    Boolean  @default(false)
+  
+  organizationId String
+  createdById    String
+
+  // Relations
+  events      Event[]
+  reminders   Reminder[]
+  goals       Goal[]
+  tasks       Task[]
+  schedules   Schedule[]
+
+  @@map("calendars")
+}
+
+// Événements du calendrier
+model Event {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  title       String
+  description String?
+  startTime   DateTime
+  endTime     DateTime
+  allDay      Boolean  @default(false)
+  location    String?
+  color       String?
+  
+  // Type d'événement
+  type        EventType
+  status      EventStatus @default(SCHEDULED)
+  priority    Priority    @default(MEDIUM)
+  
+  // Récurrence
+  isRecurring Boolean  @default(false)
+  recurrenceRule String?
+  recurrenceEndDate DateTime?
+  
+  // Participants
+  attendees   String[] // IDs des participants
+  organizerId String
+  
+  // Relations
+  calendarId  String
+  calendar    Calendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  
+  // Liens vers d'autres services
+  clientId    String?
+  workerId    String?
+  interventionId String?
+  assessmentId String?
+
+  @@map("events")
+}
+
+// Rappels et notifications
+model Reminder {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  title       String
+  description String?
+  dueDate     DateTime
+  isCompleted Boolean  @default(false)
+  priority    Priority @default(MEDIUM)
+  
+  // Type de rappel
+  type        ReminderType
+  category    String?
+  
+  // Notifications
+  notifyBefore Int     @default(15) // minutes
+  notificationChannels NotificationChannel[]
+  
+  // Relations
+  calendarId  String
+  calendar    Calendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  
+  // Liens vers d'autres services
+  clientId    String?
+  workerId    String?
+  eventId     String?
+  goalId      String?
+
+  @@map("reminders")
+}
+
+// Objectifs et suivi
+model Goal {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  title       String
+  description String
+  targetDate  DateTime?
+  status      GoalStatus @default(ACTIVE)
+  progress    Int       @default(0)
+  priority    Priority  @default(MEDIUM)
+  
+  // Métriques
+  metrics     Json?     // Métriques personnalisées
+  notes       String?
+  
+  // Relations
+  calendarId  String
+  calendar    Calendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  
+  // Liens vers d'autres services
+  clientId    String?
+  workerId    String?
+  
+  // Sous-objectifs
+  parentGoalId String?
+  parentGoal   Goal?   @relation("GoalSubGoals", fields: [parentGoalId], references: [id])
+  subGoals     Goal[]  @relation("GoalSubGoals")
+
+  @@map("goals")
+}
+
+// Tâches et actions
+model Task {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  title       String
+  description String?
+  dueDate     DateTime?
+  completedAt DateTime?
+  isCompleted Boolean  @default(false)
+  priority    Priority @default(MEDIUM)
+  
+  // Estimation
+  estimatedDuration Int? // en minutes
+  actualDuration    Int? // en minutes
+  
+  // Assignation
+  assignedTo  String?
+  assignedBy  String?
+  
+  // Relations
+  calendarId  String
+  calendar    Calendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  
+  // Liens vers d'autres services
+  clientId    String?
+  workerId    String?
+  goalId      String?
+  eventId     String?
+
+  @@map("tasks")
+}
+
+// Horaires et disponibilités
+model Schedule {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  name        String
+  description String?
+  
+  // Période
+  startDate   DateTime
+  endDate     DateTime?
+  isRecurring Boolean  @default(false)
+  recurrenceRule String?
+  
+  // Disponibilités
+  availabilitySlots AvailabilitySlot[]
+  
+  // Relations
+  calendarId  String
+  calendar    Calendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  
+  // Liens vers d'autres services
+  workerId    String?
+
+  @@map("schedules")
+}
+
+// Créneaux de disponibilité
+model AvailabilitySlot {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  dayOfWeek   Int      // 0-6 (Dimanche-Samedi)
+  startTime   String   // Format HH:MM
+  endTime     String   // Format HH:MM
+  isAvailable Boolean  @default(true)
+  
+  // Relations
+  scheduleId  String
+  schedule    Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@map("availability_slots")
+}
+
+// Modèles de planification
+model PlanningTemplate {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  name        String
+  description String?
+  category    String?
+  isPublic    Boolean  @default(false)
+  
+  // Structure du template
+  structure   Json     // Structure JSON du template
+  
+  // Relations
+  organizationId String
+  createdById    String
+
+  @@map("planning_templates")
+}
+
+// Historique des planifications
+model PlanningHistory {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+
+  action      String   // CREATE, UPDATE, DELETE
+  entityType  String   // EVENT, REMINDER, GOAL, TASK
+  entityId    String
+  changes     Json?    // Changements effectués
+  
+  // Relations
+  organizationId String
+  userId        String
+
+  @@map("planning_history")
+}
+
+// Enums
+enum EventType {
+  APPOINTMENT
+  MEETING
+  INTERVENTION
+  ASSESSMENT
+  TRAINING
+  SUPERVISION
+  ADMINISTRATIVE
+  PERSONAL
+  OTHER
+}
+
+enum EventStatus {
+  SCHEDULED
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum ReminderType {
+  APPOINTMENT
+  DEADLINE
+  FOLLOW_UP
+  ASSESSMENT
+  INTERVENTION
+  ADMINISTRATIVE
+  PERSONAL
+  OTHER
+}
+
+enum GoalStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+  ON_HOLD
+  OVERDUE
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  PUSH
+  IN_APP
+  CALENDAR
+}
+
+enum RecurrenceFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+  CUSTOM
+} 

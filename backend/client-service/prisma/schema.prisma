@@ -1,0 +1,392 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Modèle Client principal
+model Client {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Informations personnelles
+  firstName   String
+  lastName    String
+  dateOfBirth DateTime?
+  gender      Gender?
+  email       String?  @unique
+  phone       String?
+  address     String?
+  city        String?
+  postalCode  String?
+  country     String?
+
+  // Informations sociales
+  socialSecurityNumber String?  @unique
+  emergencyContact     String?
+  emergencyPhone       String?
+  maritalStatus        MaritalStatus?
+  occupation           String?
+  income               Float?
+  housingType          HousingType?
+
+  // Statut et suivi
+  status              ClientStatus @default(ACTIVE)
+  priority            Priority     @default(MEDIUM)
+  riskLevel           RiskLevel    @default(LOW)
+  assignedWorkerId    String?
+  organizationId      String
+
+  // Relations
+  documents           Document[]
+  assessments         Assessment[]
+  appointments        Appointment[]
+  interventions       Intervention[]
+  notes               ClientNote[]
+  familyMembers       FamilyMember[]
+  goals               Goal[]
+  referrals           Referral[]
+  financialRecords    FinancialRecord[]
+
+  @@map("clients")
+}
+
+// Documents du client
+model Document {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  title       String
+  description String?
+  filePath    String
+  fileType    String
+  fileSize    Int
+  category    DocumentCategory
+  isPrivate   Boolean  @default(false)
+  
+  clientId    String
+  uploadedById String
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@map("documents")
+}
+
+// Évaluations et diagnostics
+model Assessment {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  title       String
+  description String?
+  type        AssessmentType
+  status      AssessmentStatus @default(DRAFT)
+  score       Int?
+  maxScore    Int?
+  results     Json?
+  notes       String?
+  
+  clientId    String
+  conductedById String
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@map("assessments")
+}
+
+// Rendez-vous
+model Appointment {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  title       String
+  description String?
+  startTime   DateTime
+  endTime     DateTime
+  location    String?
+  type        AppointmentType
+  status      AppointmentStatus @default(SCHEDULED)
+  notes       String?
+  
+  clientId    String
+  workerId    String
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@map("appointments")
+}
+
+// Interventions
+model Intervention {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  title       String
+  description String
+  type        InterventionType
+  status      InterventionStatus @default(PLANNED)
+  startDate   DateTime?
+  endDate     DateTime?
+  outcome     String?
+  
+  clientId    String
+  workerId    String
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@map("interventions")
+}
+
+// Notes sur le client
+model ClientNote {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  title       String
+  content     String
+  type        NoteType
+  isPrivate   Boolean  @default(false)
+  
+  clientId    String
+  createdById String
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@map("client_notes")
+}
+
+// Membres de la famille
+model FamilyMember {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  firstName   String
+  lastName    String
+  relationship FamilyRelationship
+  dateOfBirth DateTime?
+  phone       String?
+  email       String?
+  address     String?
+  isEmergencyContact Boolean @default(false)
+  
+  clientId    String
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@map("family_members")
+}
+
+// Objectifs du client
+model Goal {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  title       String
+  description String
+  targetDate  DateTime?
+  status      GoalStatus @default(ACTIVE)
+  progress    Int       @default(0)
+  notes       String?
+  
+  clientId    String
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@map("goals")
+}
+
+// Orientations vers d'autres services
+model Referral {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  serviceName String
+  description String?
+  status      ReferralStatus @default(PENDING)
+  referralDate DateTime
+  responseDate DateTime?
+  notes       String?
+  
+  clientId    String
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@map("referrals")
+}
+
+// Dossiers financiers
+model FinancialRecord {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  type        FinancialRecordType
+  amount      Float
+  description String
+  date        DateTime
+  category    String?
+  
+  clientId    String
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@map("financial_records")
+}
+
+// Enums
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  PREFER_NOT_TO_SAY
+}
+
+enum MaritalStatus {
+  SINGLE
+  MARRIED
+  DIVORCED
+  WIDOWED
+  SEPARATED
+  CIVIL_PARTNERSHIP
+}
+
+enum HousingType {
+  OWNED
+  RENTED
+  SOCIAL_HOUSING
+  HOMELESS
+  TEMPORARY
+  OTHER
+}
+
+enum ClientStatus {
+  ACTIVE
+  INACTIVE
+  CLOSED
+  WAITING_LIST
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum DocumentCategory {
+  IDENTITY
+  MEDICAL
+  LEGAL
+  FINANCIAL
+  SOCIAL
+  EDUCATION
+  OTHER
+}
+
+enum AssessmentType {
+  PSYCHOLOGICAL
+  SOCIAL
+  MEDICAL
+  EDUCATIONAL
+  VOCATIONAL
+  RISK
+  OTHER
+}
+
+enum AssessmentStatus {
+  DRAFT
+  IN_PROGRESS
+  COMPLETED
+  REVIEWED
+}
+
+enum AppointmentType {
+  INITIAL
+  FOLLOW_UP
+  EMERGENCY
+  GROUP
+  HOME_VISIT
+  TELEPHONE
+  VIDEO
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
+enum InterventionType {
+  COUNSELING
+  CASE_MANAGEMENT
+  CRISIS_INTERVENTION
+  ADVOCACY
+  EDUCATION
+  REFERRAL
+  OTHER
+}
+
+enum InterventionStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum NoteType {
+  GENERAL
+  MEDICAL
+  BEHAVIORAL
+  PROGRESS
+  INCIDENT
+  OTHER
+}
+
+enum FamilyRelationship {
+  SPOUSE
+  CHILD
+  PARENT
+  SIBLING
+  GRANDPARENT
+  GUARDIAN
+  OTHER
+}
+
+enum GoalStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+  ON_HOLD
+}
+
+enum ReferralStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  COMPLETED
+  CANCELLED
+}
+
+enum FinancialRecordType {
+  INCOME
+  EXPENSE
+  GRANT
+  DONATION
+  FEE
+  OTHER
+} 

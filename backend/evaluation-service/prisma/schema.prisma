@@ -1,0 +1,239 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Modèles pour le Service Évaluation
+
+model Questionnaire {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  category    String
+  version     String   @default("1.0")
+  isActive    Boolean  @default(true)
+  isTemplate  Boolean  @default(false)
+  estimatedDuration Int?
+  instructions String?
+  organizationId String
+  createdBy   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  questions   Question[]
+  evaluations Evaluation[]
+
+  @@map("questionnaires")
+}
+
+model Question {
+  id              String   @id @default(cuid())
+  questionnaireId String
+  order           Int
+  type            QuestionType
+  text            String
+  description     String?
+  isRequired      Boolean  @default(false)
+  options         Json?
+  validationRules Json?
+  scoringRules    Json?
+  category        String?
+  weight          Float    @default(1.0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  questionnaire   Questionnaire @relation(fields: [questionnaireId], references: [id], onDelete: Cascade)
+  answers        Answer[]
+
+  @@map("questions")
+}
+
+enum QuestionType {
+  MULTIPLE_CHOICE
+  SINGLE_CHOICE
+  TEXT
+  TEXTAREA
+  RATING
+  SCALE
+  DATE
+  FILE
+  LOCATION
+  MATRIX
+}
+
+model Evaluation {
+  id              String   @id @default(cuid())
+  clientId        String
+  questionnaireId String
+  evaluatorId     String
+  organizationId  String
+  status          EvaluationStatus @default(DRAFT)
+  score           Float?
+  maxScore        Float?
+  percentage      Float?
+  riskLevel       RiskLevel?
+  priority        Priority @default(MEDIUM)
+  notes           String?
+  recommendations String?
+  completedAt     DateTime?
+  expiresAt       DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  questionnaire   Questionnaire @relation(fields: [questionnaireId], references: [id])
+  answers        Answer[]
+  aiDiagnostics  AIDiagnostic[]
+  reports        Report[]
+
+  @@map("evaluations")
+}
+
+enum EvaluationStatus {
+  DRAFT
+  IN_PROGRESS
+  COMPLETED
+  REVIEWED
+  ARCHIVED
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model Answer {
+  id           String   @id @default(cuid())
+  evaluationId String
+  questionId   String
+  value        Json
+  score        Float?
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  evaluation   Evaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  question     Question   @relation(fields: [questionId], references: [id])
+
+  @@map("answers")
+}
+
+model AIDiagnostic {
+  id           String   @id @default(cuid())
+  evaluationId String
+  type         AIDiagnosticType
+  input        Json
+  output       Json
+  confidence   Float
+  model        String
+  version      String
+  processingTime Int?
+  status       AIDiagnosticStatus @default(PROCESSING)
+  error        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  evaluation   Evaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+
+  @@map("ai_diagnostics")
+}
+
+enum AIDiagnosticType {
+  SENTIMENT_ANALYSIS
+  RISK_ASSESSMENT
+  NEEDS_ANALYSIS
+  PROGRESS_PREDICTION
+  INTERVENTION_RECOMMENDATION
+  TEXT_CLASSIFICATION
+  ANOMALY_DETECTION
+}
+
+enum AIDiagnosticStatus {
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+model Report {
+  id           String   @id @default(cuid())
+  evaluationId String
+  type         ReportType
+  title        String
+  content      Json
+  summary      String?
+  recommendations String?
+  attachments  Json?
+  isPublic     Boolean  @default(false)
+  expiresAt    DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  evaluation   Evaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  indicators   Indicator[]
+
+  @@map("reports")
+}
+
+enum ReportType {
+  EVALUATION_SUMMARY
+  RISK_ASSESSMENT
+  PROGRESS_REPORT
+  INTERVENTION_PLAN
+  FOLLOW_UP_REPORT
+  COMPLIANCE_REPORT
+  CUSTOM
+}
+
+model Indicator {
+  id          String   @id @default(cuid())
+  reportId    String?
+  name        String
+  description String?
+  type        IndicatorType
+  value       Float
+  unit        String?
+  target      Float?
+  threshold   Float?
+  category    String?
+  period      String?
+  trend       TrendDirection?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  report      Report?  @relation(fields: [reportId], references: [id])
+
+  @@map("indicators")
+}
+
+enum IndicatorType {
+  NUMERIC
+  PERCENTAGE
+  RATING
+  SCORE
+  COUNT
+  DURATION
+  CURRENCY
+}
+
+enum TrendDirection {
+  INCREASING
+  DECREASING
+  STABLE
+  FLUCTUATING
+} 

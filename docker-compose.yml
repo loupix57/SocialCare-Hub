@@ -1,0 +1,335 @@
+version: '3.8'
+
+services:
+  # Base de données PostgreSQL
+  postgres:
+    image: postgres:15-alpine
+    container_name: socialcare_postgres
+    environment:
+      POSTGRES_DB: socialcare_hub
+      POSTGRES_USER: socialcare_user
+      POSTGRES_PASSWORD: socialcare_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    networks:
+      - socialcare_network
+    restart: unless-stopped
+
+  # Cache Redis
+  redis:
+    image: redis:7-alpine
+    container_name: socialcare_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - socialcare_network
+    restart: unless-stopped
+
+  # API Gateway
+  api-gateway:
+    build:
+      context: ./backend/api-gateway
+      dockerfile: Dockerfile
+    container_name: socialcare_api_gateway
+    environment:
+      - NODE_ENV=development
+      - PORT=3000
+      - DATABASE_URL=postgresql://socialcare_user:socialcare_password@postgres:5432/socialcare_hub
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=your-super-secret-jwt-key-change-in-production
+      - JWT_EXPIRES_IN=24h
+      - USER_SERVICE_URL=http://user-service:3001
+      - CLIENT_SERVICE_URL=http://client-service:3002
+      - PLANNING_SERVICE_URL=http://planning-service:3003
+      - EVALUATION_SERVICE_URL=http://evaluation-service:3004
+      - COLLABORATION_SERVICE_URL=http://collaboration-service:3005
+      - RESOURCES_SERVICE_URL=http://resources-service:3006
+      - COMMUNICATION_SERVICE_URL=http://communication-service:3007
+      - FINANCE_SERVICE_URL=http://finance-service:3008
+      - ANALYTICS_SERVICE_URL=http://analytics-service:3009
+      - TRAINING_SERVICE_URL=http://training-service:3010
+      - MOBILE_SERVICE_URL=http://mobile-service:3011
+      - ALLOWED_ORIGINS=http://localhost:3000,http://localhost:3001,http://localhost:5173
+    ports:
+      - "3000:3000"
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - socialcare_network
+    restart: unless-stopped
+
+  # Service Utilisateur
+  user-service:
+    build:
+      context: ./backend/user-service
+      dockerfile: Dockerfile
+    container_name: socialcare_user_service
+    environment:
+      - NODE_ENV=development
+      - PORT=3001
+      - DATABASE_URL=postgresql://socialcare_user:socialcare_password@postgres:5432/socialcare_hub
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=your-super-secret-jwt-key-change-in-production
+      - JWT_EXPIRES_IN=24h
+      - SMTP_HOST=smtp.gmail.com
+      - SMTP_PORT=587
+      - SMTP_USER=your-email@gmail.com
+      - SMTP_PASS=your-password
+    ports:
+      - "3001:3001"
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - socialcare_network
+    restart: unless-stopped
+
+  # Service Client (placeholder)
+  client-service:
+    build:
+      context: ./backend/client-service
+      dockerfile: Dockerfile
+    container_name: socialcare_client_service
+    environment:
+      - NODE_ENV=development
+      - PORT=3002
+      - DATABASE_URL=postgresql://socialcare_user:socialcare_password@postgres:5432/socialcare_hub
+      - REDIS_URL=redis://redis:6379
+    ports:
+      - "3002:3002"
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - socialcare_network
+    restart: unless-stopped
+
+  # Service Planification (placeholder)
+  planning-service:
+    build:
+      context: ./backend/planning-service
+      dockerfile: Dockerfile
+    container_name: socialcare_planning_service
+    environment:
+      - NODE_ENV=development
+      - PORT=3003
+      - DATABASE_URL=postgresql://socialcare_user:socialcare_password@postgres:5432/socialcare_hub
+      - REDIS_URL=redis://redis:6379
+    ports:
+      - "3003:3003"
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - socialcare_network
+    restart: unless-stopped
+
+  # Service Évaluation (placeholder)
+  evaluation-service:
+    build:
+      context: ./backend/evaluation-service
+      dockerfile: Dockerfile
+    container_name: socialcare_evaluation_service
+    environment:
+      - NODE_ENV=development
+      - PORT=3004
+      - DATABASE_URL=postgresql://socialcare_user:socialcare_password@postgres:5432/socialcare_hub
+      - REDIS_URL=redis://redis:6379
+    ports:
+      - "3004:3004"
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - socialcare_network
+    restart: unless-stopped
+
+  # Service Collaboration (placeholder)
+  collaboration-service:
+    build:
+      context: ./backend/collaboration-service
+      dockerfile: Dockerfile
+    container_name: socialcare_collaboration_service
+    environment:
+      - NODE_ENV=development
+      - PORT=3005
+      - DATABASE_URL=postgresql://socialcare_user:socialcare_password@postgres:5432/socialcare_hub
+      - REDIS_URL=redis://redis:6379
+    ports:
+      - "3005:3005"
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - socialcare_network
+    restart: unless-stopped
+
+  # Service Ressources (placeholder)
+  resources-service:
+    build:
+      context: ./backend/resources-service
+      dockerfile: Dockerfile
+    container_name: socialcare_resources_service
+    environment:
+      - NODE_ENV=development
+      - PORT=3006
+      - DATABASE_URL=postgresql://socialcare_user:socialcare_password@postgres:5432/socialcare_hub
+      - REDIS_URL=redis://redis:6379
+    ports:
+      - "3006:3006"
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - socialcare_network
+    restart: unless-stopped
+
+  # Service Communication (placeholder)
+  communication-service:
+    build:
+      context: ./backend/communication-service
+      dockerfile: Dockerfile
+    container_name: socialcare_communication_service
+    environment:
+      - NODE_ENV=development
+      - PORT=3007
+      - DATABASE_URL=postgresql://socialcare_user:socialcare_password@postgres:5432/socialcare_hub
+      - REDIS_URL=redis://redis:6379
+    ports:
+      - "3007:3007"
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - socialcare_network
+    restart: unless-stopped
+
+  # Service Finance (placeholder)
+  finance-service:
+    build:
+      context: ./backend/finance-service
+      dockerfile: Dockerfile
+    container_name: socialcare_finance_service
+    environment:
+      - NODE_ENV=development
+      - PORT=3008
+      - DATABASE_URL=postgresql://socialcare_user:socialcare_password@postgres:5432/socialcare_hub
+      - REDIS_URL=redis://redis:6379
+    ports:
+      - "3008:3008"
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - socialcare_network
+    restart: unless-stopped
+
+  # Service Analytics (placeholder)
+  analytics-service:
+    build:
+      context: ./backend/analytics-service
+      dockerfile: Dockerfile
+    container_name: socialcare_analytics_service
+    environment:
+      - NODE_ENV=development
+      - PORT=3009
+      - DATABASE_URL=postgresql://socialcare_user:socialcare_password@postgres:5432/socialcare_hub
+      - REDIS_URL=redis://redis:6379
+    ports:
+      - "3009:3009"
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - socialcare_network
+    restart: unless-stopped
+
+  # Service Formation (placeholder)
+  training-service:
+    build:
+      context: ./backend/training-service
+      dockerfile: Dockerfile
+    container_name: socialcare_training_service
+    environment:
+      - NODE_ENV=development
+      - PORT=3010
+      - DATABASE_URL=postgresql://socialcare_user:socialcare_password@postgres:5432/socialcare_hub
+      - REDIS_URL=redis://redis:6379
+    ports:
+      - "3010:3010"
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - socialcare_network
+    restart: unless-stopped
+
+  # Service Mobile (placeholder)
+  mobile-service:
+    build:
+      context: ./backend/mobile-service
+      dockerfile: Dockerfile
+    container_name: socialcare_mobile_service
+    environment:
+      - NODE_ENV=development
+      - PORT=3011
+      - DATABASE_URL=postgresql://socialcare_user:socialcare_password@postgres:5432/socialcare_hub
+      - REDIS_URL=redis://redis:6379
+    ports:
+      - "3011:3011"
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - socialcare_network
+    restart: unless-stopped
+
+  # Frontend React
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: socialcare_frontend
+    environment:
+      - REACT_APP_API_URL=http://localhost:3000
+      - REACT_APP_ENVIRONMENT=development
+    ports:
+      - "5173:5173"
+    depends_on:
+      - api-gateway
+    networks:
+      - socialcare_network
+    restart: unless-stopped
+
+  # Nginx (reverse proxy optionnel)
+  nginx:
+    image: nginx:alpine
+    container_name: socialcare_nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf
+      - ./nginx/ssl:/etc/nginx/ssl
+    depends_on:
+      - api-gateway
+      - frontend
+    networks:
+      - socialcare_network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+networks:
+  socialcare_network:
+    driver: bridge 
